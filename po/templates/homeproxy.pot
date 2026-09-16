@@ -1,6 +1,10 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
+#: htdocs/luci-static/resources/view/homeproxy/node.js:48
+msgid "%d ms"
+msgstr ""
+
 #: htdocs/luci-static/resources/view/homeproxy/status.js:206
 msgid "%s log"
 msgstr ""
@@ -35,6 +39,11 @@ msgstr ""
 msgid "API token"
 msgstr ""
 
+#: htdocs/luci-static/resources/view/homeproxy/node.js:132
+#: htdocs/luci-static/resources/view/homeproxy/node.js:160
+msgid "A node latency test is already running."
+msgstr ""
+
 #: htdocs/luci-static/resources/view/homeproxy/node.js:670
 msgid "Accept any if empty."
 msgstr ""
@@ -58,6 +67,10 @@ msgstr ""
 #: htdocs/luci-static/resources/view/homeproxy/client.js:664
 #: htdocs/luci-static/resources/view/homeproxy/client.js:1137
 msgid "Action"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/homeproxy/node.js:588
+msgid "Actions"
 msgstr ""
 
 #: htdocs/luci-static/resources/view/homeproxy/client.js:1047
@@ -228,6 +241,12 @@ msgstr ""
 
 #: htdocs/luci-static/resources/view/homeproxy/node.js:1336
 msgid "Auto update subscriptions and geodata."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/homeproxy/client.js:124
+#: htdocs/luci-static/resources/view/homeproxy/client.js:153
+#: htdocs/luci-static/resources/view/homeproxy/client.js:416
+msgid "Automatic selection (URLTest)"
 msgstr ""
 
 #: htdocs/luci-static/resources/view/homeproxy/node.js:702
@@ -687,6 +706,10 @@ msgstr ""
 msgid "ECH key"
 msgstr ""
 
+#: htdocs/luci-static/resources/view/homeproxy/node.js:592
+msgid "Edit"
+msgstr ""
+
 #: htdocs/luci-static/resources/view/homeproxy/client.js:793
 #: htdocs/luci-static/resources/view/homeproxy/client.js:899
 #: htdocs/luci-static/resources/view/homeproxy/client.js:1185
@@ -841,6 +864,10 @@ msgstr ""
 
 #: htdocs/luci-static/resources/view/homeproxy/server.js:86
 msgid "Failed to generate %s, error: %s."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/homeproxy/node.js:48
+msgid "Failed"
 msgstr ""
 
 #: htdocs/luci-static/resources/homeproxy.js:261
@@ -1239,6 +1266,10 @@ msgstr ""
 msgid "Label"
 msgstr ""
 
+#: htdocs/luci-static/resources/view/homeproxy/node.js:660
+msgid "Latency"
+msgstr ""
+
 #: htdocs/luci-static/resources/view/homeproxy/node.js:743
 #: htdocs/luci-static/resources/view/homeproxy/server.js:392
 msgid ""
@@ -1580,6 +1611,10 @@ msgstr ""
 #: htdocs/luci-static/resources/view/homeproxy/node.js:789
 #: htdocs/luci-static/resources/view/homeproxy/server.js:415
 msgid "No additional encryption support: It's basically duplicate encryption."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/homeproxy/node.js:128
+msgid "No node available."
 msgstr ""
 
 #: htdocs/luci-static/resources/view/homeproxy/node.js:1412
@@ -2234,6 +2269,10 @@ msgid ""
 "commas."
 msgstr ""
 
+#: htdocs/luci-static/resources/view/homeproxy/node.js:96
+msgid "Stop testing"
+msgstr ""
+
 #: htdocs/luci-static/resources/view/homeproxy/client.js:904
 msgid "Store RDRC"
 msgstr ""
@@ -2383,6 +2422,17 @@ msgstr ""
 msgid "Test URL"
 msgstr ""
 
+#: htdocs/luci-static/resources/view/homeproxy/node.js:597
+#: htdocs/luci-static/resources/view/homeproxy/node.js:598
+#: htdocs/luci-static/resources/view/homeproxy/node.js:600
+msgid "Test"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/homeproxy/node.js:73
+#: htdocs/luci-static/resources/view/homeproxy/node.js:197
+msgid "Test current list"
+msgstr ""
+
 #: htdocs/luci-static/resources/view/homeproxy/client.js:138
 #: htdocs/luci-static/resources/view/homeproxy/client.js:167
 #: htdocs/luci-static/resources/view/homeproxy/client.js:525
@@ -2397,6 +2447,22 @@ msgstr ""
 #: htdocs/luci-static/resources/view/homeproxy/client.js:173
 #: htdocs/luci-static/resources/view/homeproxy/client.js:541
 msgid "Test tolerance"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/homeproxy/node.js:97
+#: htdocs/luci-static/resources/view/homeproxy/node.js:170
+msgid "Testing %d/%d"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/homeproxy/node.js:45
+msgid "Testing..."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/homeproxy/node.js:181
+msgid ""
+"Tests each node by requesting Google connectivity check through that node. "
+"The result includes the node connection, protocol handshake, and outbound "
+"network latency."
 msgstr ""
 
 #: htdocs/luci-static/resources/view/homeproxy/server.js:628
@@ -2688,12 +2754,6 @@ msgstr ""
 
 #: htdocs/luci-static/resources/view/homeproxy/client.js:717
 msgid "UDP timeout"
-msgstr ""
-
-#: htdocs/luci-static/resources/view/homeproxy/client.js:124
-#: htdocs/luci-static/resources/view/homeproxy/client.js:153
-#: htdocs/luci-static/resources/view/homeproxy/client.js:416
-msgid "URLTest"
 msgstr ""
 
 #: htdocs/luci-static/resources/view/homeproxy/client.js:131

@@ -7,7 +7,9 @@
 
 'use strict';
 
-import { access, error, lstat, popen, readfile, writefile } from 'fs';
+import { access, error, lstat, mkstemp, popen, readfile, writefile } from 'fs';
+import { cursor } from 'uci';
+import { process } from 'uloop';
 
 /* Kanged from ucode/luci */
 function shellquote(s) {
@@ -20,6 +22,29 @@ function hasKernelModule(kmod) {
 
 const HP_DIR = '/etc/homeproxy';
 const RUN_DIR = '/var/run/homeproxy';
+let latencyTest;
+
+function latencyResult(nodes, output) {
+	let response;
+	try {
+		response = json(output);
+	} catch (e) {
+		return { result: false, error: 'invalid latency test response' };
+	}
+
+	if (type(response) !== 'object')
+		return { result: false, error: 'invalid latency test response' };
+	if (response._error)
+		return { result: false, error: response._error };
+
+	let result = {};
+	for (let node_id in nodes) {
+		const delay = int(response['latency-' + node_id]);
+		result[node_id] = (delay > 0) ? { delay } : { error: 'timeout' };
+	}
+
+	return { result: true, nodes: result };
+}
 
 const methods = {
 	acllist_read: {
@@ -138,6 +163,72 @@ const methods = {
 			}
 
 			return { result: (system(`/usr/bin/wget --spider -qT3 ${url} 2>"/dev/null"`, 3100) === 0) };
+		}
+	},
+
+	node_latency_test: {
+		args: { nodes: [], test_id: 'test_id' },
+		call: function(req) {
+			const nodes = req.args?.nodes;
+			if (type(nodes) !== 'array' || !length(nodes) || length(nodes) > 3)
+				return { result: false, error: 'between one and three nodes are required' };
+			if (latencyTest)
+				return { result: false, error: 'busy' };
+
+			const uci = cursor();
+			for (let node_id in nodes) {
+				if (type(node_id) !== 'string' || !match(node_id, /^[A-Za-z0-9_]+$/))
+					return { result: false, error: 'illegal node identifier' };
+
+				const node = uci.get_all('homeproxy', node_id) || {};
+				if (node['.type'] !== 'node')
+					return { result: false, error: 'node does not exist' };
+			}
+
+			/* Keep rpcd responsive while the child writes to an anonymous file. */
+			const output = mkstemp();
+			if (!output)
+				return { result: false, error: 'unable to open latency test output' };
+
+			const args = [ output.fileno(), ...nodes ];
+			const worker = process(`${HP_DIR}/scripts/node_latency_test.sh`, args, null, (code) => {
+				const cancelled = latencyTest.cancelled;
+				latencyTest = null;
+				output.seek(0);
+				const data = output.read('all');
+				output.close();
+
+				try {
+					if (cancelled || code !== 0)
+						req.reply({ result: false, error: cancelled ? 'cancelled' : 'latency test failed' });
+					else
+						req.reply(latencyResult(nodes, data));
+				} catch (e) {
+					/* rpcd may already have timed out this request. */
+					warn(`HomeProxy: latency test reply failed: ${e}\n`);
+				}
+			});
+			if (!worker) {
+				output.close();
+				return { result: false, error: 'unable to start latency test' };
+			}
+
+			latencyTest = { worker, id: req.args.test_id, session: req.args.ubus_rpc_session };
+			return req.defer();
+		}
+	},
+
+	node_latency_cancel: {
+		args: { test_id: 'test_id' },
+		call: function(req) {
+			if (!req.args?.test_id || req.args.test_id !== latencyTest?.id ||
+			    req.args.ubus_rpc_session !== latencyTest.session)
+				return { result: false, error: 'no matching latency test' };
+
+			if (!latencyTest.cancelled)
+				latencyTest.cancelled = (system(`kill -TERM ${latencyTest.worker.pid()}`) === 0);
+
+			return { result: latencyTest.cancelled };
 		}
 	},
 

@@ -7,12 +7,204 @@
 'use strict';
 'require form';
 'require fs';
+'require rpc';
 'require uci';
 'require ui';
 'require view';
 
 'require homeproxy as hp';
 'require tools.widgets as widgets';
+
+const callNodeLatencyTest = rpc.declare({
+	object: 'luci.homeproxy',
+	method: 'node_latency_test',
+	params: [ 'nodes', 'test_id' ],
+	nobatch: true,
+	expect: { '': {} }
+});
+
+const cancelNodeLatencyTest = rpc.declare({
+	object: 'luci.homeproxy',
+	method: 'node_latency_cancel',
+	params: [ 'test_id' ],
+	nobatch: true,
+	expect: { '': {} }
+});
+
+const latencyState = Object.create(null);
+let activeLatencyTest = null;
+let latencyRequest = Promise.resolve();
+
+function renderLatency(view) {
+	const id = view.dataset.homeproxyNodeLatency;
+	const testing = activeLatencyTest?.batch.includes(id);
+	const delay = latencyState[id];
+
+	if (testing || delay == null) {
+		view.style.color = '';
+		view.textContent = testing ? _('Testing...') : '-';
+	} else {
+		view.style.color = (!delay || delay > 2000) ? '#d32f2f' : (delay > 500 ? '#b77900' : '#188038');
+		view.textContent = delay ? _('%d ms').format(delay) : _('Failed');
+	}
+}
+
+function refreshLatency(nodes) {
+	document.querySelectorAll('[data-homeproxy-node-latency]').forEach((view) => {
+		if (nodes.includes(view.dataset.homeproxyNodeLatency))
+			renderLatency(view);
+	});
+}
+
+function stopLatencyTest() {
+	const test = activeLatencyTest;
+	if (!test)
+		return;
+
+	activeLatencyTest = null;
+	test.controller.abort();
+	if (test.id) {
+		cancelNodeLatencyTest(test.id).catch(() => {});
+		refreshLatency(test.batch);
+	}
+
+	if (test.progress) {
+		test.progress.textContent = '';
+		test.button.textContent = _('Test current list');
+		test.button.classList.replace('cbi-button-reset', 'cbi-button-action');
+	} else {
+		test.spinner?.remove();
+		test.button.firstElementChild.style.visibility = '';
+		test.button.removeAttribute('aria-busy');
+		test.button.disabled = false;
+	}
+}
+
+function showLatencyTest(test, node_ids) {
+	const { button, progress } = test;
+	const { signal } = test.controller;
+	window.addEventListener('pagehide', stopLatencyTest, { signal });
+
+	if (progress) {
+		const order = new Map();
+		document.querySelectorAll('[data-homeproxy-node-latency]').forEach((view, i) => {
+			order.set(view.dataset.homeproxyNodeLatency, i);
+		});
+		node_ids.sort((a, b) => order.get(a) - order.get(b));
+
+		button.classList.replace('cbi-button-action', 'cbi-button-reset');
+		button.textContent = _('Stop testing');
+		progress.textContent = _('Testing %d/%d').format(0, node_ids.length);
+
+		/* Cancel before LuCI handles the action, including Apply, Edit and tab changes. */
+		const options = { capture: true, signal };
+		document.addEventListener('click', (ev) => {
+			const action = ev.target.closest('button, a[href], input, select, textarea, label, .cbi-button, .cbi-dropdown, [role="button"]');
+			if (action && action !== button)
+				stopLatencyTest();
+		}, options);
+		document.addEventListener('change', stopLatencyTest, options);
+		document.addEventListener('input', stopLatencyTest, options);
+		document.addEventListener('pointerdown', (ev) => {
+			if (ev.target.closest('.drag-handle'))
+				stopLatencyTest();
+		}, options);
+	} else {
+		/* Keep the label's space so the spinner cannot resize the row or button. */
+		button.disabled = true;
+		button.setAttribute('aria-busy', 'true');
+		button.firstElementChild.style.visibility = 'hidden';
+		test.spinner = button.appendChild(E('span', {
+			'aria-hidden': 'true',
+			'style': 'position:absolute;inset:0;margin:auto;width:1.3em;height:1.3em;box-sizing:border-box;' +
+				'border:.18em solid currentColor;border-top-color:transparent;border-radius:50%'
+		}));
+		test.spinner.animate({ transform: [ 'rotate(0deg)', 'rotate(360deg)' ] }, { duration: 800, iterations: Infinity });
+	}
+}
+
+async function runLatencyTests(node_ids, button, progress) {
+	if (!node_ids.length) {
+		ui.addNotification(null, E('p', _('No node available.')));
+		return;
+	}
+	if (activeLatencyTest) {
+		ui.addNotification(null, E('p', _('A node latency test is already running.')));
+		return;
+	}
+
+	const test = { button, progress, batch: [], controller: new AbortController() };
+	const { signal } = test.controller;
+	activeLatencyTest = test;
+
+	try {
+		showLatencyTest(test, node_ids);
+
+		/* A replacement test must wait for the cancelled worker to release its lock. */
+		await latencyRequest;
+		for (let i = 0; i < node_ids.length && !signal.aborted; i += 3) {
+			const batch = node_ids.slice(i, i + 3);
+			test.batch = batch;
+			test.id = crypto.getRandomValues(new Uint32Array(4)).join('-');
+			refreshLatency(batch);
+
+			latencyRequest = callNodeLatencyTest(batch, test.id).catch(() => null);
+			const response = await latencyRequest;
+			if (signal.aborted)
+				return;
+
+			test.id = null;
+			test.batch = [];
+			if (response?.error === 'busy') {
+				refreshLatency(batch);
+				ui.addNotification(null, E('p', _('A node latency test is already running.')));
+				return;
+			}
+
+			for (const id of batch) {
+				const delay = response?.nodes?.[id]?.delay;
+				latencyState[id] = response?.result && delay > 0 ? delay : 0;
+			}
+			refreshLatency(batch);
+			if (progress)
+				progress.textContent = _('Testing %d/%d').format(i + batch.length, node_ids.length);
+		}
+	} finally {
+		if (activeLatencyTest === test)
+			stopLatencyTest();
+	}
+}
+
+function addLatencyListButton(section, tab, option, getNodeIds) {
+	const o = section.taboption(tab, form.DummyValue, option, '');
+	o.renderWidget = function() {
+		const help = _('Tests each node by requesting Google connectivity check through that node. The result includes the node connection, protocol handshake, and outbound network latency.');
+		const progress = E('span', { 'role': 'status' });
+		return E('div', {
+			'style': 'display:flex;align-items:center;justify-content:flex-end;gap:.5em;width:100%'
+		}, [
+			progress,
+			E('button', {
+				'type': 'button',
+				'class': 'cbi-button cbi-button-action',
+				'disabled': (this.readonly ?? this.map.readonly) || null,
+				'click': (ev) => {
+					if (activeLatencyTest?.button === ev.currentTarget)
+						stopLatencyTest();
+					else
+						runLatencyTests(getNodeIds(), ev.currentTarget, progress);
+				}
+			}, [ _('Test current list') ]),
+			E('span', {
+				'aria-label': help,
+				'role': 'img',
+				'tabindex': '0',
+				'title': help,
+				'style': 'display:inline-flex;align-items:center;justify-content:center;width:1.35em;height:1.35em;border:1px solid currentColor;border-radius:50%;cursor:help;font-weight:bold'
+			}, [ '?' ])
+		]);
+	};
+}
 
 function allowInsecureConfirm(ev, _section_id, value) {
 	if (value === '1' && !confirm(_('Are you sure to allow insecure?')))
@@ -393,8 +585,23 @@ function renderNodeSettings(section, data, features, main_node, routing_mode) {
 	s.rowcolors = true;
 	s.sortable = true;
 	s.nodescriptions = true;
+	s.actionstitle = _('Actions');
 	s.modaltitle = L.bind(hp.loadModalTitle, this, _('Node'), _('Add a node'), data[0]);
 	s.sectiontitle = L.bind(hp.loadDefaultLabel, this, data[0]);
+	s.renderRowActions = function(section_id) {
+		const td = this.super('renderRowActions', [ section_id, _('Edit') ]);
+		const button = E('button', {
+			'type': 'button',
+			'class': 'btn cbi-button cbi-button-action',
+			'style': 'position:relative;width:4em;min-width:4em;white-space:nowrap;padding-left:.5em;padding-right:.5em',
+			'title': _('Test'),
+			'aria-label': _('Test'),
+			'click': (ev) => runLatencyTests([ section_id ], ev.currentTarget)
+		}, [ E('span', [ _('Test') ]) ]);
+
+		td.lastElementChild.insertBefore(button, td.lastElementChild.firstChild);
+		return td;
+	};
 
 	if (routing_mode !== 'custom') {
 		o = s.option(form.Button, '_apply', _('Apply'));
@@ -449,6 +656,16 @@ function renderNodeSettings(section, data, features, main_node, routing_mode) {
 	o.datatype = 'host';
 	o.depends({'type': 'direct', '!reverse': true});
 	o.rmempty = false;
+
+	o = s.option(form.DummyValue, '_latency', _('Latency'));
+	o.default = '-';
+	o.editable = true;
+	o.modalonly = false;
+	o.renderWidget = function(section_id) {
+		const view = E('span', { 'data-homeproxy-node-latency': section_id });
+		renderLatency(view);
+		return view;
+	};
 
 	o = s.option(form.Value, 'port', _('Port'));
 	o.datatype = 'port';
@@ -1215,6 +1432,14 @@ return view.extend({
 		/* Node settings start */
 		/* User nodes start */
 		s.tab('node', _('Nodes'));
+		addLatencyListButton(s, 'node', '_latency_test_nodes', () => {
+			let nodes = [];
+			uci.sections(data[0], 'node', (res) => {
+				if (!subinfo.some((info) => info.hash === res.grouphash))
+					nodes.push(res['.name']);
+			});
+			return nodes;
+		});
 		o = s.taboption('node', form.SectionValue, '_node', form.GridSection, 'node');
 		ss = renderNodeSettings(o.subsection, data, features, main_node, routing_mode);
 		ss.addremove = true;
@@ -1320,6 +1545,14 @@ return view.extend({
 		/* Subscription nodes start */
 		for (const info of subinfo) {
 			s.tab('sub_' + info.hash, _('Sub (%s)').format(info.title));
+			addLatencyListButton(s, 'sub_' + info.hash, '_latency_test_' + info.hash, () => {
+				let nodes = [];
+				uci.sections(data[0], 'node', (res) => {
+					if (res.grouphash === info.hash)
+						nodes.push(res['.name']);
+				});
+				return nodes;
+			});
 			o = s.taboption('sub_' + info.hash, form.SectionValue, '_sub_' + info.hash, form.GridSection, 'node');
 			ss = renderNodeSettings(o.subsection, data, features, main_node, routing_mode);
 			ss.filter = function(section_id) {
