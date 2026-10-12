@@ -11,6 +11,7 @@ LUCI_DEPENDS:= \
 	+firewall4 \
 	+kmod-nft-tproxy \
 	+ucode-mod-digest \
+	+ucode-mod-math \
 	+ucode-mod-uloop
 
 PKG_NAME:=luci-app-homeproxy
