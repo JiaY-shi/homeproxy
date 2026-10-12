@@ -12,7 +12,8 @@ LUCI_DEPENDS:= \
 	+kmod-nft-tproxy \
 	+ucode-mod-digest \
 	+ucode-mod-math \
-	+ucode-mod-uloop
+	+ucode-mod-uloop \
+	+yq
 
 PKG_NAME:=luci-app-homeproxy
 
