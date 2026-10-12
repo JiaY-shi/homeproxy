@@ -877,6 +877,7 @@ config.route = {
 			action: 'hijack-dns'
 		},
 		{
+			inbound: [ 'mixed-in', 'redirect-in', 'tproxy-in', 'tun-in' ],
 			action: 'sniff'
 		}
 	],
